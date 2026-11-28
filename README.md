@@ -132,6 +132,10 @@ async def getOAServer(config=None):
 ## 🙏 致谢与参考
 本项目参考了以下优秀开源项目：
 - [DSVVA/MHY_Scanner](https://github.com/DSVVA/MHY_Scanner) - C++ 版扫码器，版本获取/扫码确认逻辑参考
+- [DSVVA/KuRo_Scanner](https://github.com/DSVVA/KuRo_Scanner) - 库街区扫码器
+- [HonkaiScanner/bh3_login_simulation-memories](https://github.com/HonkaiScanner/bh3_login_simulation-memories) - Android 版登录模拟
+- [Woozy1009/MHY_Scanner_BH3bilibili_lite](https://github.com/Woozy1009/MHY_Scanner_BH3bilibili_lite) - 本项目 v1.1 基础版
+- [scannerHelper-memories](https://github.com/...) - Python 版扫码助手核心逻辑
 
 ## ⚠️ 免责声明
 - 仅供学习研究使用，请勿用于商业用途
