@@ -1,0 +1,12 @@
+# GitHub Linguist 配置 - 强制识别为 Python 项目
+* linguist-language=Python
+
+# 排除不参与语言统计的文件
+*.html linguist-vendored
+*.ico linguist-vendored
+*.spec linguist-vendored
+*.txt linguist-documentation
+*.md linguist-documentation
+
+# 明确标记核心代码
+*.py linguist-language=Python
