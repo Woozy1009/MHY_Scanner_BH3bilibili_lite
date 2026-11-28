@@ -17,7 +17,7 @@
 - **SSL 证书打包**：引入 `certifi` 并加入 hiddenimports，HTTPS 请求（米哈游/B站 API）不再报 `SSLError`。
 - **spec 文件规范化**：移除硬编码绝对路径，改用相对路径，任意机器可直接构建。
 - **config.json 分发策略**：打包版首次运行在 exe 同目录自动生成，不含用户敏感信息，分发安全。
-- **依赖瘦身**：排除 `cv2`、`numpy`、`tkinter` 等未用模块，单文件体积更小。
+- **依赖瘦身**：排除 `cv2`、`numpy`、`tkinter` 等未用模块，单文件体积更小（~45MB）。
 - **网络重试上限**：请求失败最多重试 3 次，避免无限递归。
 - **代码规范化**：移除重复导入、无用依赖，统一签名密钥常量。
 
@@ -39,15 +39,15 @@ python main.py
 
 ### 打包为单文件 exe
 
-#### 方式一：使用 build.py（推荐，自带瘦身与分发 zip）
+#### 方式一：使用 build.py（推荐，自带瘦身）
 ```bash
 # 诊断版（带控制台，便于看报错）
 python build.py --console
 
-# 正式版（无控制台，生成分发 zip，不含 config.json）
+# 正式版（无控制台）
 python build.py
 ```
-生成的文件在 `dist/BH3ScannerLite.exe`，分发包在 `dist/BH3ScannerLite_win64.zip`（仅含 exe）。
+生成的文件在 `dist/BH3ScannerLite.exe`
 
 #### 方式二：直接用 PyInstaller + spec 文件
 ```bash
@@ -63,7 +63,7 @@ pyinstaller BH3ScannerLite.spec --clean
 MHY_Scanner_BH3bilibili_lite/
 ├── main.py              # 主程序入口
 ├── bsgamesdk.py         # B站游戏SDK登录模块
-├── mihoyosdk.py         # 米哈游SDK模块 (扫码确认/版本动态获取)
+├── mihoyosdk.py         # 米哈游SDK模块 (扫码确认)
 ├── rsacr.py             # RSA加密模块
 ├── loginDialog.py       # 登录对话框
 ├── mainWindow.py        # 主窗口UI (含扫码动画 ScanFrame)
@@ -73,7 +73,6 @@ MHY_Scanner_BH3bilibili_lite/
 ├── templates/           # Flask模板 (验证码页面)
 │   ├── index.html
 │   └── geetest.html
-├── deps/                # 内置依赖 (pyzbar DLL 等)
 ├── requirements.txt     # Python依赖
 ├── BH3ScannerLite.spec  # PyInstaller spec 文件
 ├── build.py             # 一键打包脚本 (瘦身版)
@@ -131,12 +130,8 @@ async def getOAServer(config=None):
 ```
 
 ## 🙏 致谢与参考
-本项目综合参考了以下优秀开源项目：
+本项目参考了以下优秀开源项目：
 - [DSVVA/MHY_Scanner](https://github.com/DSVVA/MHY_Scanner) - C++ 版扫码器，版本获取/扫码确认逻辑参考
-- [DSVVA/KuRo_Scanner](https://github.com/DSVVA/KuRo_Scanner) - 库街区扫码器
-- [HonkaiScanner/bh3_login_simulation-memories](https://github.com/HonkaiScanner/bh3_login_simulation-memories) - Android 版登录模拟
-- [Woozy1009/MHY_Scanner_BH3bilibili_lite](https://github.com/Woozy1009/MHY_Scanner_BH3bilibili_lite) - 本项目 v1.1 基础版
-- [scannerHelper-memories](https://github.com/...) - Python 版扫码助手核心逻辑
 
 ## ⚠️ 免责声明
 - 仅供学习研究使用，请勿用于商业用途
