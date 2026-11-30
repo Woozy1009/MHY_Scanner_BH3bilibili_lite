@@ -7,8 +7,7 @@ v1.3: 扫码态登录按钮=返回登录界面 / 清除钮两态不变 /
       保存态一键扫码增强 / 扫描线程退役防竞态 / 旧验证码票据自动作废
 """
 import sys
-if __name__ == "__main__":
-    sys.modules["main"] = sys.modules["__main__"]
+import os
 
 import asyncio
 import ctypes
@@ -25,8 +24,8 @@ from ctypes import windll
 import requests
 from flask import Flask, abort, render_template, request
 from PIL import Image, ImageGrab
-from PyQt5.QtCore import (QThread, pyqtSignal, Qt, QPoint, QTimer,
-                          QCoreApplication)
+from PyQt5.QtCore import (QThread, pyqtSignal, pyqtSlot, Qt, QPoint, QTimer,
+                          QCoreApplication, QMetaObject, Q_ARG)
 from PyQt5.QtGui import QIcon, QCursor, QFont
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QDialog, QMessageBox,
                              QLineEdit)
@@ -34,7 +33,6 @@ from pyzbar.pyzbar import decode, ZBarSymbol
 import pyautogui
 import pygetwindow as gw
 
-import loginDialog
 import mainWindow
 import bsgamesdk
 import mihoyosdk
@@ -82,6 +80,84 @@ def get_template_path() -> str:
 
 
 BH_OA_SNAPSHOT = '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'
+
+# ===== 内嵌 OAProvider：单例、内置兜底、本地持久化、异步刷新 =====
+class _OAProvider:
+    _instance = None
+    _lock = None
+
+    # 内置兜底 OA 串（与 BH_OA_SNAPSHOT 同源）
+    BUILTIN_OA = BH_OA_SNAPSHOT
+
+    def __new__(cls):
+        if cls._instance is None:
+            with cls._get_lock():
+                if cls._instance is None:
+                    cls._instance = super().__new__(cls)
+                    cls._instance._load()
+        return cls._instance
+
+    @classmethod
+    def _get_lock(cls):
+        if cls._lock is None:
+            import threading
+            cls._lock = threading.Lock()
+        return cls._lock
+
+    def _load(self):
+        try:
+            with open(get_config_path(), 'r', encoding='utf-8') as f:
+                cfg = json.load(f)
+            self.oa = cfg.get('bh_oa', '')
+            self.updated = cfg.get('oa_updated', 0)
+        except Exception:
+            self.oa, self.updated = '', 0
+
+        # 关键：配置为空时，自动落回内置常量
+        if not self.oa:
+            self.oa = self.BUILTIN_OA
+            self.updated = 0  # 标记为内置版本
+
+    def _save(self):
+        try:
+            with open(get_config_path(), 'r', encoding='utf-8') as f:
+                cfg = json.load(f)
+        except Exception:
+            cfg = {}
+        cfg['bh_oa'] = self.oa
+        cfg['oa_updated'] = self.updated
+        with open(get_config_path(), 'w', encoding='utf-8') as f:
+            json.dump(cfg, f, indent=2, ensure_ascii=False)
+
+    def get(self) -> str:
+        """同步获取当前 OA 串（内存读取，极快）"""
+        return self.oa
+
+    def refresh_async(self, callback):
+        """
+        异步从第三方 API 刷新 OA 串
+        :param callback: 回调函数 callback(success: bool, msg: str)
+        """
+        def _do():
+            try:
+                r = requests.get("https://api.v6qbb.cloud/get_bh3_bilibili_oa", timeout=10)
+                if r.ok and r.text and len(r.text.strip()) > 200:
+                    new_oa = r.text.strip()
+                    with self._get_lock():
+                        if new_oa != self.oa:
+                            self.oa = new_oa
+                            self.updated = int(time.time())
+                            self._save()
+                            callback(True, f"更新成功（{len(new_oa)} 字符）")
+                        else:
+                            callback(True, "内容无变化")
+                else:
+                    callback(False, f"API 返回异常：{r.status_code}")
+            except Exception as e:
+                callback(False, f"请求失败：{e}")
+
+        Thread(target=_do, daemon=True).start()
+
 
 # 配置常量
 M_CAST_GROUP_IP = '239.0.1.255'
@@ -296,7 +372,7 @@ class LoginThread(QThread):
             self.login_result.emit((False, str(e)))
 
     def printLog(self, msg):
-        print('[' + time.strftime('%H:%M:%S') + '] ' + str(msg))
+        print_log(msg)
         self.update_log.emit(str(msg))
 
 
@@ -360,7 +436,7 @@ class CaptchaLoginThread(QThread):
             self.login_result.emit((False, str(e)))
 
     def printLog(self, msg):
-        print('[' + time.strftime('%H:%M:%S') + '] ' + str(msg))
+        print_log(msg)
         self.update_log.emit(str(msg))
 
 
@@ -439,11 +515,16 @@ class ScanThread(QThread):
                         clear_clipboard()
 
     def printLog(self, msg):
-        print('[' + time.strftime('%H:%M:%S') + '] ' + str(msg))
+        print_log(msg)
         self.update_log.emit(str(msg))
 
 
 # ===== 工具函数 =====
+def print_log(msg: str) -> None:
+    """模块级日志打印：带时间戳的控制台输出"""
+    print('[' + time.strftime('%H:%M:%S') + '] ' + str(msg))
+
+
 def clear_clipboard():
     try:
         if windll.user32.OpenClipboard(None):
@@ -509,9 +590,19 @@ class MainWindow(QMainWindow):
             self.pwd_toggle_action.setToolTip("显示/隐藏密码")
             self.pwd_toggle_action.triggered.connect(self.toggle_pwd_visibility)
 
+        # 账号框始终显示的清除按钮（×）
+        self.acct_clear_action = self.ui.lineEditAccount.addAction(
+            mainWindow.EyeIconHelper.make_clear_icon(),
+            QLineEdit.TrailingPosition
+        )
+        if self.acct_clear_action:
+            self.acct_clear_action.setToolTip("清除账号")
+            self.acct_clear_action.triggered.connect(lambda: self.ui.lineEditAccount.clear())
+
         # 连接信号
         self.ui.pBtLogin.clicked.connect(self.on_login_clicked)
         self.ui.pBtClearLogin.clicked.connect(self.on_clear_login)
+        self.ui.pBtRefreshOA.clicked.connect(self.on_refresh_oa_clicked)
         self.ui.pBtClose.clicked.connect(self.close)
 
         # 状态
@@ -546,33 +637,35 @@ class MainWindow(QMainWindow):
             mainWindow.EyeIconHelper.make_eye_icon(self.pwd_visible)
         )
 
+    def _set_pwd_field(self, text: str, visible: bool):
+        """统一设置密码框内容、回显模式、占位符"""
+        self.ui.lineEditPwd.blockSignals(True)
+        self.ui.lineEditPwd.setText(text)
+        self.ui.lineEditPwd.setEchoMode(QLineEdit.Normal if visible else QLineEdit.Password)
+        self.ui.lineEditPwd.setPlaceholderText("请输入密码")
+        self.ui.lineEditPwd.blockSignals(False)
+
     def load_account_ui(self):
         """加载已保存账号到 UI"""
         self.m_showing_saved_uid = False
         if config.get('last_login_succ') and config.get('uid'):
             self.ui.lineEditAccount.setText(config.get('uname', ''))
             self.ui.lineEditAccount.setPlaceholderText("请输入账号")
-            self.ui.lineEditPwd.blockSignals(True)
-            self.ui.lineEditPwd.setText(str(config.get('uid', '')))
-            self.ui.lineEditPwd.setEchoMode(
-                QLineEdit.Normal if self.pwd_visible else QLineEdit.Password
-            )
-            self.ui.lineEditPwd.blockSignals(False)
-            self.ui.lineEditPwd.setPlaceholderText("UID（已保存）")
+            self._set_pwd_field(str(config.get('uid', '')), True)  # 有保存账号时，密码框可见显示 uid 数字
             self.ui.checkBoxSavePwd.setChecked(True)
+            self.ui.checkBoxAutoScreen.setChecked(bool(config.get('auto_clip', True)))
+            self.ui.checkBoxClipCheck.setChecked(bool(config.get('clip_check', True)))
+            self.ui.checkBoxAutoExit.setChecked(bool(config.get('auto_close', True)))
             self.m_showing_saved_uid = True
             self.set_status("已有记录账号，可点击登录直接开始监视")
         else:
             self.ui.lineEditAccount.clear()
             self.ui.lineEditAccount.setPlaceholderText("请输入账号")
-            self.ui.lineEditPwd.blockSignals(True)
-            self.ui.lineEditPwd.clear()
-            self.ui.lineEditPwd.setEchoMode(
-                QLineEdit.Normal if self.pwd_visible else QLineEdit.Password
-            )
-            self.ui.lineEditPwd.blockSignals(False)
-            self.ui.lineEditPwd.setPlaceholderText("请输入密码")
+            self._set_pwd_field("", False)  # 无保存账号时，密码框空、隐藏
             self.ui.checkBoxSavePwd.setChecked(False)
+            self.ui.checkBoxAutoScreen.setChecked(bool(config.get('auto_clip', True)))
+            self.ui.checkBoxClipCheck.setChecked(bool(config.get('clip_check', True)))
+            self.ui.checkBoxAutoExit.setChecked(bool(config.get('auto_close', True)))
             self.set_status("请输入账号密码登录")
 
     def save_account(self, name, access_key, uid, persist):
@@ -581,30 +674,21 @@ class MainWindow(QMainWindow):
         config['last_login_succ'] = True
         config['uname'] = name
         config['account_login'] = True
+        config['auto_clip'] = bool(self.ui.checkBoxAutoScreen.isChecked())
+        config['clip_check'] = bool(self.ui.checkBoxClipCheck.isChecked())
+        config['auto_close'] = bool(self.ui.checkBoxAutoExit.isChecked())
         write_conf(config)
         if persist:
             self.m_showing_saved_uid = True
             self.ui.lineEditAccount.setText(name)
             self.ui.lineEditAccount.setPlaceholderText("请输入账号")
-            self.ui.lineEditPwd.blockSignals(True)
-            self.ui.lineEditPwd.setText(str(uid))
-            self.ui.lineEditPwd.setEchoMode(
-                QLineEdit.Normal if self.pwd_visible else QLineEdit.Password
-            )
-            self.ui.lineEditPwd.blockSignals(False)
-            self.ui.lineEditPwd.setPlaceholderText("UID（已保存）")
+            self._set_pwd_field(str(uid), True)  # 有保存账号时，密码框可见显示 uid 数字
             self.set_status("登录成功（已保存），正在开始监视屏幕…")
         else:
             self.m_showing_saved_uid = False
             self.ui.lineEditAccount.setText(name)
             self.ui.lineEditAccount.setPlaceholderText("请输入账号")
-            self.ui.lineEditPwd.blockSignals(True)
-            self.ui.lineEditPwd.clear()
-            self.ui.lineEditPwd.setEchoMode(
-                QLineEdit.Normal if self.pwd_visible else QLineEdit.Password
-            )
-            self.ui.lineEditPwd.blockSignals(False)
-            self.ui.lineEditPwd.setPlaceholderText("请输入密码")
+            self._set_pwd_field(str(uid), True)  # 登录成功后密码框也显示 uid 数字
             self.set_status("登录成功（本次），正在开始监视屏幕…")
 
     def on_login_clicked(self):
@@ -618,7 +702,9 @@ class MainWindow(QMainWindow):
         uid_str = str(config.get('uid', '') or '')
         uname = str(config.get('uname', '') or '')
         # 保存展示态且两框均未被改动 → 一键扫码(v1.1 体验)
-        if saved_ready and self.m_showing_saved_uid and \
+        # 只要已有有效凭证，且输入框内容与保存的一致（或为空），即可直接扫码
+        if saved_ready and \
+                (self.m_showing_saved_uid or not account and not password) and \
                 account in ('', uname) and password in ('', uid_str):
             self.start_screen_scan()
             return
@@ -640,7 +726,7 @@ class MainWindow(QMainWindow):
         self.login_thread.start()
 
     def return_to_input(self):
-        """扫码阶段 → 返回输入界面: 停监视/显输入框/清输入框/保留已保存凭证"""
+        """扫码阶段 → 返回输入界面: 停监视/显输入框/恢复保存凭证/保留按钮位置"""
         global cap
         self.scanning = False
         if self.scan_thread is not None:
@@ -648,12 +734,23 @@ class MainWindow(QMainWindow):
             self._retired_threads.append(self.scan_thread)  # 持引用防GC竞态
             self.scan_thread = None
         cap = None  # 作废旧验证码票据, 防止下次登录误用
-        self.ui.lineEditAccount.setVisible(True)   # 触发Show分支复位动画
-        self.ui.lineEditPwd.setVisible(True)
-        self.ui.checkBoxSavePwd.setVisible(True)
-        self.ui.lineEditAccount.clear()            # 只清输入框, 不动已保存凭证
-        self.ui.lineEditPwd.clear()
+        self.ui.scan_frame.setVisible(False)  # 隐藏扫码动画覆盖层
+        self.ui.scan_frame._in_scan = False   # 重置扫码标志
+        self._set_login_controls_visible(True)   # 触发Show分支复位动画
+        self.ui.lineEditAccount.setEnabled(True)  # 恢复输入框可交互
+        self.ui.lineEditPwd.setEnabled(True)
+        self.ui.pBtLogin.setText('登录')  # 返回登录态，按钮文本恢复为"登录"
+        self.load_account_ui()  # 重新显示保存的账号和uid，不清空输入框
         self.set_status('已返回登录界面，可重新输入，或直接点“登录”继续使用已保存账号')
+
+    def _set_login_controls_visible(self, visible: bool):
+        """统一切换登录控件可见性（账号框/密码框/4个复选框）"""
+        self.ui.lineEditAccount.setVisible(visible)
+        self.ui.lineEditPwd.setVisible(visible)
+        self.ui.checkBoxSavePwd.setVisible(visible)
+        self.ui.checkBoxAutoScreen.setVisible(visible)
+        self.ui.checkBoxClipCheck.setVisible(visible)
+        self.ui.checkBoxAutoExit.setVisible(visible)
 
     def on_login_result(self, result):
         success, data = result
@@ -717,6 +814,28 @@ class MainWindow(QMainWindow):
         self.load_account_ui()
         self.set_status("登录信息已清除")
 
+    def on_refresh_oa_clicked(self):
+        """刷新 OA 串按钮点击"""
+        self.ui.pBtRefreshOA.setEnabled(False)
+        self.ui.pBtRefreshOA.setText("刷新中...")
+        self.set_status("正在从第三方 API 获取 OA 串...")
+
+        def _cb(ok, msg):
+            QMetaObject.invokeMethod(self, "_on_oa_refresh_done", Qt.QueuedConnection,
+                                     Q_ARG(bool, ok), Q_ARG(str, msg))
+
+        _OAProvider().refresh_async(_cb)
+
+    @pyqtSlot(bool, str)
+    def _on_oa_refresh_done(self, ok, msg):
+        self.ui.pBtRefreshOA.setEnabled(True)
+        self.ui.pBtRefreshOA.setText("刷新验证")
+        if ok:
+            self.set_status(f"OA 刷新成功：{msg}")
+        else:
+            self.set_status(f"OA 刷新失败：{msg}")
+            QMessageBox.warning(self, "刷新失败", msg)
+
     def start_screen_scan(self, uid=None, access_key=None, uname=None, bh_info=None):
         if self.scanning:  # 防重复启动
             return
@@ -726,10 +845,17 @@ class MainWindow(QMainWindow):
             access_key = config.get('access_key')
             uname = config.get('uname')
             bh_info = globals().get('bh_info', {})
-        # 隐藏登录控件(账号框隐藏=触发扫码动画); 登录按钮保留: 扫码态作"返回登录界面"
-        self.ui.lineEditAccount.setVisible(False)
-        self.ui.lineEditPwd.setVisible(False)
-        self.ui.checkBoxSavePwd.setVisible(False)
+        # 扫码态：输入框和可选按钮保持可见（保持布局不变，按钮位置固定，无抖动）
+        # ScanFrame 作为覆盖层遮挡输入区域，宽度等于窗口内容宽度，确保方框居中
+        self.ui.scan_frame.setGeometry(
+            0,
+            self.ui.lineEditAccount.y(),
+            self.ui.centralWidget.width(),
+            self.ui.lineEditPwd.y() + self.ui.lineEditPwd.height() - self.ui.lineEditAccount.y(),
+        )
+        self.ui.scan_frame._in_scan = True
+        self.ui.scan_frame._enter_scan_ui()
+        self.ui.scan_frame.raise_()  # 确保在最上层
         self.scanning = True
         self.scan_thread = ScanThread(uid, access_key, uname, bh_info)
         self.scan_thread.update_log.connect(self.append_log)
@@ -781,6 +907,17 @@ def setup_app_icon(app):
 
 
 if __name__ == '__main__':
+    # 非管理员权限下重定向 TEMP 目录到用户可写位置，避免第三方库无法创建临时目录
+    import tempfile
+    user_temp = os.path.join(os.path.expanduser("~"), "AppData", "Local", "Temp", "MHY_Scanner_BH3bilibili_lite")
+    try:
+        os.makedirs(user_temp, exist_ok=True)
+        os.environ["TEMP"] = user_temp
+        os.environ["TMP"] = user_temp
+        tempfile.tempdir = user_temp
+    except Exception:
+        pass
+
     # 单实例检查
     if check_single_instance():
         if activate_existing_window():
@@ -794,6 +931,9 @@ if __name__ == '__main__':
     init_conf()
 
     # 创建应用
+    # 高 DPI 缩放支持：适配 Windows 缩放百分比（100%/125%/150%/200% 等）
+    QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+    QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
     app = QApplication(sys.argv)
     app.setFont(QFont("微软雅黑", 9))
     setup_app_icon(app)

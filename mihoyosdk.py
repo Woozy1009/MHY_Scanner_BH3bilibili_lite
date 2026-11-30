@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-米哈游 SDK 模块 - v1.3
+米哈游 SDK 模块 - v1.4
 扫码确认逻辑对齐上游 C++ 版，修复打包版 OA 串获取问题
 """
 
@@ -16,7 +16,6 @@ from network import sendGet, sendPost, sendGetRaw
 
 # API 常量
 API_BASE = 'https://api-sdk.mihoyo.com/bh3_cn/combo'
-VERIFY_URL = f'{API_BASE}/granter/login/v2/login'
 SCAN_URL = f'{API_BASE}/panda/qrcode/scan'
 CONFIRM_URL = f'{API_BASE}/panda/qrcode/confirm'
 
@@ -24,19 +23,6 @@ CONFIRM_URL = f'{API_BASE}/panda/qrcode/confirm'
 SIGN_KEY = '0ebc517adb1b62c6b408df153331f9aa'
 
 # 请求模板
-VERIFY_BODY_TEMPLATE = {
-    "device": "0000000000000000",
-    "app_id": "1",
-    "channel_id": "14",
-    "data": {},
-    "sign": ""
-}
-
-VERIFY_DATA_TEMPLATE = {
-    "uid": 1,
-    "access_key": "590"
-}
-
 SCAN_CHECK_TEMPLATE = {
     "app_id": "1",
     "device": "0000000000000000",
@@ -105,25 +91,15 @@ def makeSign(data_dict):
             value = json.dumps(value, separators=(',', ':'))
         param_parts.append(f"{key}={value}")
     param_str = '&'.join(param_parts)
-    
+
     data_dict['sign'] = bh3Sign(param_str)
     return data_dict
 
 
 async def getOAServer(config=None):
-    """获取OA串 - 优先用传入 config 的 bh_oa，无外部请求
-    (上游C++原版同构做法: OA串本地维护, 进扫码确认 ext.data.dispatch)"""
-    global _local_dispatch
-    if 'oa' in _local_dispatch:
-        return _local_dispatch['oa']
-    oa = ''
-    if config and config.get('bh_oa'):
-        oa = str(config['bh_oa'])
-    if oa:
-        _local_dispatch['oa'] = oa
-        return oa
-    print('配置中缺少 bh_oa 字段 - 请先运行 OA 取值命令')
-    return ''
+    """获取OA串 - 从 main._OAProvider 单例读取（内存级，无网络）"""
+    import main
+    return main._OAProvider().get()
 
 
 async def scanCheck(printLog, bh_info, ticket, config):
@@ -133,7 +109,7 @@ async def scanCheck(printLog, bh_info, ticket, config):
     check_data['ts'] = int(time.time())
     check_data = makeSign(check_data)
     post_body = json.dumps(check_data, separators=(',', ':')).replace(' ', '')
-    
+
     feedback = await sendPost(SCAN_URL, post_body)
     if feedback.get('retcode', -1) != 0:
         printLog('请求错误！可能是二维码已过期')
@@ -179,31 +155,6 @@ def getBH3ExternalLoginInfo(printLog, uid, access_key):
         return None
     printLog('v2_login 连续3次网络异常, 放弃本轮确认')
     return None
-
-
-_exit_listener_started = False
-_exit_cancel_evt = None
-
-
-def _start_exit_listener():
-    global _exit_listener_started, _exit_cancel_evt
-    if _exit_listener_started:
-        return
-    import threading
-    _exit_listener_started = True
-
-    def _listen():
-        global _exit_cancel_evt
-        while True:
-            try:
-                input()
-            except Exception:
-                return
-            if _exit_cancel_evt is not None:
-                _exit_cancel_evt.set()
-
-    threading.Thread(target=_listen, daemon=True).start()
-
 
 
 async def scanConfirm(printLog, bhinfoR, ticket, config):
@@ -256,33 +207,14 @@ async def scanConfirm(printLog, bhinfoR, ticket, config):
         printLog('扫码成功！')
         if config.get('auto_close', False):
             printLog('已启用自动退出')
-            printLog('3秒后将自动关闭, 按回车可取消...')
-            global _exit_cancel_evt
+            printLog('3秒后将自动关闭...')
             import threading
-            _exit_cancel_evt = threading.Event()
-            _start_exit_listener()
-            if not _exit_cancel_evt.wait(3):
-                os._exit(0)
-            printLog('已取消自动退出, 扫码器继续运行')
-            _exit_cancel_evt = None
+            import time as _time
+            _time.sleep(3)
+            os._exit(0)
         return True, '扫码成功'
     else:
         printLog('扫码失败! 服务器返回如下')
         printLog(str(feedback))
         printLog('发送内容前600字符: ' + body_text[:600])
         return False, str(feedback)
-
-
-async def verify(uid, access_key):
-    """验证 B 站登录信息"""
-    print(f'verify with uid={uid}')
-    verify_data = VERIFY_DATA_TEMPLATE.copy()
-    verify_data['uid'] = uid
-    verify_data['access_key'] = access_key
-    
-    body = VERIFY_BODY_TEMPLATE.copy()
-    body['data'] = json.dumps(verify_data, separators=(',', ':'))
-    body = makeSign(body)
-    
-    feedback = await sendPost(VERIFY_URL, json.dumps(body, separators=(',', ':')).replace(' ', ''))
-    return feedback

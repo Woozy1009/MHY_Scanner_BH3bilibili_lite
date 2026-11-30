@@ -2,9 +2,9 @@
 # v1.3 UI: 无边框窗口、粉色主题、居中输入、眼睛切换、拖拽、验证码支持
 # v1.3 变更: 清除钮恢复原生两态不变 / 返回功能移交登录按钮(扫码态文本"返回登录界面")
 from PyQt5 import QtCore, QtGui, QtWidgets
-from PyQt5.QtCore import Qt, QPoint, QPointF, QSize
+from PyQt5.QtCore import Qt, QPoint, QPointF, QSize, QMetaObject, Q_ARG
 from PyQt5.QtGui import QIcon, QFont, QPixmap, QPainter, QPen, QColor, QCursor
-from PyQt5.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
+from PyQt5.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
                              QLabel, QLineEdit, QPushButton, QCheckBox,
                              QSpacerItem, QSizePolicy, QAction)
 
@@ -18,12 +18,12 @@ _PINK = (251, 114, 153)  # B站粉, 与登录按钮同款
 
 
 class ScanFrame(_SQWidget):
-    """扫码动画: 四角取景括号+往返扫描线; 联动登录按钮分相(输入态=登录 / 扫码态=返回登录界面)"""
+    """扫码动画: 四角取景括号+往返扫描线; 作为覆盖层，不挤压登录/扫码界面中的其他按钮"""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setSizePolicy(_SQPolicy.Expanding, _SQPolicy.Fixed)
-        self.setFixedHeight(178)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, False)
+        self.setFixedSize(320, 178)  # 固定尺寸，与窗口宽度一致，确保方框完整显示
         self._pos, self._dir = 0.0, 1.0
         self._in_scan = False
         self._timer = _SQTimer(self)
@@ -69,21 +69,32 @@ class ScanFrame(_SQWidget):
         self._win().set_status('正在监视屏幕，等待扫码...')
 
     def paintEvent(self, _):
+        if not self.isVisible():
+            return
         p = _SQPainter(self)
         p.setRenderHint(_SQPainter.Antialiasing)
         w, h = self.width(), self.height()
-        bw, L = 170, 30  # bw=框边长
-        x0, x1 = (w - bw) // 2, (w + bw) // 2
-        y0, y1 = (h - bw) // 2, (h + bw) // 2
+        if w <= 0 or h <= 0:
+            return
+        # 使用与窗口一致的背景色，完全遮挡下方输入框和复选框
+        bg = self._win().palette().color(self._win().backgroundRole())
+        p.fillRect(0, 0, w, h, bg)
+        # 红色方形框和中间横线，宽170，高170（v1.3 样式）
+        frame_w, frame_h = 170, 170  # 宽170，高170，正方形
+        L = 30  # 角线长度
+        x0, x1 = (w - frame_w) // 2, (w + frame_w) // 2
+        y0, y1 = (h - frame_h) // 2, (h + frame_h) // 2
         pen = _SQPen(_SQColor(*_PINK), 4)
         pen.setCapStyle(_SQt.RoundCap)
         p.setPen(pen)
+        # 四个角的 L 型取景括号（正方形版）
         for cx, cy, sx, sy in ((x0, y0, 1, 1), (x1, y0, -1, 1),
                                (x0, y1, 1, -1), (x1, y1, -1, -1)):
             p.drawLine(cx, cy, cx + sx * L, cy)
             p.drawLine(cx, cy, cx, cy + sy * L)
+        # 中间扫描线，水平贯穿整个框宽
         pad = 14
-        ly = y0 + pad + int(self._pos * (bw - 2 * pad))
+        ly = y0 + pad + int(self._pos * (frame_h - 2 * pad))
         grad = _SQGrad(x0 + L, ly, x1 - L, ly)
         for t, a in ((0.0, 0), (0.2, 160), (0.5, 255), (0.8, 160), (1.0, 0)):
             grad.setColorAt(t, _SQColor(*_PINK, a))
@@ -135,10 +146,9 @@ class Ui_MainWindow(object):
         self.labelTitle.setObjectName("labelTitle")
         self.verticalLayout.addWidget(self.labelTitle)
 
-        # 扫码动画 (登录阶段隐藏, 扫码阶段自动显示)
+        # 扫码动画 (登录阶段隐藏, 扫码阶段自动显示; 作为覆盖层，不挤压布局)
         self.scan_frame = ScanFrame(self.centralWidget)
         self.scan_frame.setVisible(False)
-        self.verticalLayout.addWidget(self.scan_frame)
 
         self.verticalSpacer1 = QSpacerItem(20, 18, QSizePolicy.Minimum, QSizePolicy.Expanding)
         self.verticalLayout.addItem(self.verticalSpacer1)
@@ -146,9 +156,7 @@ class Ui_MainWindow(object):
         # 账号输入框
         self.lineEditAccount = QLineEdit(self.centralWidget)
         self.lineEditAccount.setMinimumSize(QSize(0, 40))
-        self.lineEditAccount.setAlignment(Qt.AlignCenter)
         self.lineEditAccount.setPlaceholderText("请输入账号")
-        self.lineEditAccount.setClearButtonEnabled(True)
         self.lineEditAccount.setObjectName("lineEditAccount")
         self.verticalLayout.addWidget(self.lineEditAccount)
         self.lineEditAccount.installEventFilter(self.scan_frame)  # 动画阶段检测
@@ -160,7 +168,6 @@ class Ui_MainWindow(object):
         self.lineEditPwd = QLineEdit(self.centralWidget)
         self.lineEditPwd.setMinimumSize(QSize(0, 40))
         self.lineEditPwd.setEchoMode(QLineEdit.Password)
-        self.lineEditPwd.setAlignment(Qt.AlignCenter)
         self.lineEditPwd.setPlaceholderText("请输入密码")
         self.lineEditPwd.setClearButtonEnabled(False)  # 我们用自定义眼睛图标
         self.lineEditPwd.setObjectName("lineEditPwd")
@@ -169,17 +176,39 @@ class Ui_MainWindow(object):
         self.verticalSpacer3 = QSpacerItem(20, 10, QSizePolicy.Minimum, QSizePolicy.Expanding)
         self.verticalLayout.addItem(self.verticalSpacer3)
 
-        # 保存密码复选框
-        self.horizontalLayoutOptions = QHBoxLayout()
-        self.horizontalLayoutOptions.setObjectName("horizontalLayoutOptions")
+        # 选项区域：2x2 复选框网格（保存密码 / 自动截图 / 剪贴板检查 / 自动退出）
+        self.gridLayoutOptions = QGridLayout()
+        self.gridLayoutOptions.setSpacing(10)
+        self.gridLayoutOptions.setObjectName("gridLayoutOptions")
+
         self.checkBoxSavePwd = QCheckBox(self.centralWidget)
         self.checkBoxSavePwd.setText("保存密码")
         self.checkBoxSavePwd.setObjectName("checkBoxSavePwd")
         self.checkBoxSavePwd.setCursor(QCursor(Qt.PointingHandCursor))
-        self.horizontalLayoutOptions.addWidget(self.checkBoxSavePwd)
-        self.horizontalSpacerOptions = QSpacerItem(40, 20, QSizePolicy.Expanding, QSizePolicy.Minimum)
-        self.horizontalLayoutOptions.addItem(self.horizontalSpacerOptions)
-        self.verticalLayout.addLayout(self.horizontalLayoutOptions)
+        self.gridLayoutOptions.addWidget(self.checkBoxSavePwd, 0, 0, Qt.AlignLeft)
+
+        self.checkBoxAutoScreen = QCheckBox(self.centralWidget)
+        self.checkBoxAutoScreen.setText("自动截图")
+        self.checkBoxAutoScreen.setObjectName("checkBoxAutoScreen")
+        self.checkBoxAutoScreen.setCursor(QCursor(Qt.PointingHandCursor))
+        self.gridLayoutOptions.addWidget(self.checkBoxAutoScreen, 0, 1, Qt.AlignLeft)
+
+        self.checkBoxClipCheck = QCheckBox(self.centralWidget)
+        self.checkBoxClipCheck.setText("剪贴板检查")
+        self.checkBoxClipCheck.setObjectName("checkBoxClipCheck")
+        self.checkBoxClipCheck.setCursor(QCursor(Qt.PointingHandCursor))
+        self.gridLayoutOptions.addWidget(self.checkBoxClipCheck, 1, 0, Qt.AlignLeft)
+
+        self.checkBoxAutoExit = QCheckBox(self.centralWidget)
+        self.checkBoxAutoExit.setText("自动退出")
+        self.checkBoxAutoExit.setObjectName("checkBoxAutoExit")
+        self.checkBoxAutoExit.setCursor(QCursor(Qt.PointingHandCursor))
+        self.gridLayoutOptions.addWidget(self.checkBoxAutoExit, 1, 1, Qt.AlignLeft)
+
+        self.gridLayoutOptions.setColumnStretch(0, 1)
+        self.gridLayoutOptions.setColumnStretch(1, 1)
+
+        self.verticalLayout.addLayout(self.gridLayoutOptions)
 
         self.verticalSpacer4 = QSpacerItem(20, 12, QSizePolicy.Minimum, QSizePolicy.Expanding)
         self.verticalLayout.addItem(self.verticalSpacer4)
@@ -208,13 +237,28 @@ class Ui_MainWindow(object):
         self.verticalSpacer5 = QSpacerItem(20, 10, QSizePolicy.Minimum, QSizePolicy.Expanding)
         self.verticalLayout.addItem(self.verticalSpacer5)
 
-        # 清除登录信息按钮 (v1.3: 恢复原生, 两态功能文本均不变)
+        # 清除/刷新按钮区域 (左右分栏)
+        self.horizontalLayoutClear = QHBoxLayout()
+        self.horizontalLayoutClear.setSpacing(10)
+        self.horizontalLayoutClear.setObjectName("horizontalLayoutClear")
+
+        # 左侧：清除信息
         self.pBtClearLogin = QPushButton(self.centralWidget)
         self.pBtClearLogin.setMinimumSize(QSize(0, 34))
-        self.pBtClearLogin.setText("清除当前登录信息")
+        self.pBtClearLogin.setText("清除信息")
         self.pBtClearLogin.setCursor(QCursor(Qt.PointingHandCursor))
         self.pBtClearLogin.setObjectName("pBtClearLogin")
-        self.verticalLayout.addWidget(self.pBtClearLogin)
+        self.horizontalLayoutClear.addWidget(self.pBtClearLogin)
+
+        # 右侧：刷新验证
+        self.pBtRefreshOA = QPushButton(self.centralWidget)
+        self.pBtRefreshOA.setMinimumSize(QSize(0, 34))
+        self.pBtRefreshOA.setText("刷新验证")
+        self.pBtRefreshOA.setCursor(QCursor(Qt.PointingHandCursor))
+        self.pBtRefreshOA.setObjectName("pBtRefreshOA")
+        self.horizontalLayoutClear.addWidget(self.pBtRefreshOA)
+
+        self.verticalLayout.addLayout(self.horizontalLayoutClear)
 
         self.verticalSpacerBottom = QSpacerItem(20, 18, QSizePolicy.Minimum, QSizePolicy.Expanding)
         self.verticalLayout.addItem(self.verticalSpacerBottom)
@@ -224,6 +268,7 @@ class Ui_MainWindow(object):
         self.labelStatus.setText("请输入账号密码登录")
         self.labelStatus.setAlignment(Qt.AlignCenter)
         self.labelStatus.setWordWrap(True)
+        self.labelStatus.setFixedHeight(36)  # 固定2行高度，按钮位置不随文字变化
         self.labelStatus.setObjectName("labelStatus")
         self.verticalLayout.addWidget(self.labelStatus)
 
@@ -241,8 +286,12 @@ class Ui_MainWindow(object):
         self.lineEditAccount.setPlaceholderText(_translate("WindowMain", "请输入账号"))
         self.lineEditPwd.setPlaceholderText(_translate("WindowMain", "请输入密码"))
         self.checkBoxSavePwd.setText(_translate("WindowMain", "保存密码"))
+        self.checkBoxAutoScreen.setText(_translate("WindowMain", "自动截图"))
+        self.checkBoxClipCheck.setText(_translate("WindowMain", "剪贴板检查"))
+        self.checkBoxAutoExit.setText(_translate("WindowMain", "自动退出"))
         self.pBtLogin.setText(_translate("WindowMain", "登录"))
-        self.pBtClearLogin.setText(_translate("WindowMain", "清除当前登录信息"))
+        self.pBtClearLogin.setText(_translate("WindowMain", "清除信息"))
+        self.pBtRefreshOA.setText(_translate("WindowMain", "刷新验证"))
         self.labelStatus.setText(_translate("WindowMain", "请输入账号密码登录"))
 
 
@@ -268,5 +317,22 @@ class EyeIconHelper:
             pen = QPen(color, 1.8)
             painter.setPen(pen)
             painter.drawLine(QPointF(3.5, 16.5), QPointF(16.5, 3.5))
+        painter.end()
+        return QIcon(pm)
+
+    @staticmethod
+    def make_clear_icon() -> QIcon:
+        """始终显示的清除按钮图标（×）"""
+        pm = QPixmap(20, 20)
+        pm.fill(Qt.transparent)
+        painter = QPainter(pm)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        color = QColor(120, 120, 120)
+        pen = QPen(color, 2.0)
+        pen.setCapStyle(Qt.RoundCap)
+        painter.setPen(pen)
+        painter.setBrush(Qt.NoBrush)
+        painter.drawLine(QPointF(5, 5), QPointF(15, 15))
+        painter.drawLine(QPointF(15, 5), QPointF(5, 15))
         painter.end()
         return QIcon(pm)
